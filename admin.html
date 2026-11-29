@@ -290,6 +290,12 @@ function unlockAdminNotificationSound(){
    if(!adminAlertAudioContext)adminAlertAudioContext=new AudioContextClass();
    if(adminAlertAudioContext.state!=="running")adminAlertAudioContext.resume().catch(e=>console.warn("Notification audio resume:",e.message));
   }
+  if("speechSynthesis" in window&&window.SpeechSynthesisUtterance){
+   window.speechSynthesis.resume();
+   const warmup=new SpeechSynthesisUtterance(".");
+   warmup.volume=0;
+   window.speechSynthesis.speak(warmup);
+  }
   adminSpeechUnlocked=true;
  }catch(e){console.warn("Notification audio unavailable:",e.message)}
 }
@@ -319,6 +325,8 @@ async function playAdminNotificationSound(){
 function announceAdminNotification(notification){
  try{
   if(!("speechSynthesis" in window)||!window.SpeechSynthesisUtterance)return;
+  if(!adminSpeechUnlocked){console.warn("Notification voice waiting for a user interaction to unlock audio.");return;}
+  window.speechSynthesis.resume();
   const source=String(notification.source_table||"");
   const pageNames={
    support_chat_messages:"Customer Service",
@@ -332,6 +340,7 @@ function announceAdminNotification(notification){
    wallet_transactions:"Wallet",
    profiles:"Customer Profile",
    customers:"Customers",
+   users:"Customers",
    "auth.users":"Customers",
    customer_first_login:"Customers"
   };
