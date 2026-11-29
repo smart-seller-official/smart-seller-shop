@@ -325,7 +325,15 @@ function announceAdminNotification(notification){
    support_messages:"Customer Service",
    withdrawals:"Withdrawals",
    kyc_submissions:"KYC",
-   orders:"Orders"
+   orders:"Orders",
+   customer_products:"Customer Products",
+   product_requests:"Product Requests",
+   payment_submissions:"Payments",
+   wallet_transactions:"Wallet",
+   profiles:"Customer Profile",
+   customers:"Customers",
+   "auth.users":"Customers",
+   customer_first_login:"Customers"
   };
   const page=pageNames[source];
   if(!page)return;
@@ -346,7 +354,7 @@ function announceAdminNotification(notification){
 async function refreshAdminBadges(){
  if(!db)return;
  try{
-  const notificationSources=["withdrawals","kyc_submissions","support_chat_messages","support_messages","orders"];
+  const notificationSources=["withdrawals","kyc_submissions","support_chat_messages","support_messages","orders","customer_products","product_requests","payment_submissions","wallet_transactions","profiles","customers","auth.users","customer_first_login"];
   const results=await Promise.all([
    db.from("orders").select("id,status").limit(1000),
    db.from("support_chat_messages").select("customer_id,sender,sender_role,created_at,read_at").order("created_at",{ascending:false}).limit(500),
