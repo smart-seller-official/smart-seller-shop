@@ -389,7 +389,7 @@ async function refreshAdminBadges(){
   const notificationIds=notifications.map(n=>String(n.id));
   if(adminKnownNotificationIds===null){
    adminKnownNotificationIds=new Set(notificationIds);
-   const recentNotifications=notifications.filter(n=>n.created_at&&(Date.now()-new Date(n.created_at).getTime())<10*60*1000);
+   const recentNotifications=notifications.filter(n=>!n.is_read&&n.created_at&&(Date.now()-new Date(n.created_at).getTime())<10*60*1000);
    if(recentNotifications.length){
     playAdminNotificationSound();
     [...new Map(recentNotifications.map(n=>[String(n.source_table)+":"+String(n.source_id||n.id),n])).values()].reverse().forEach(announceAdminNotification);
