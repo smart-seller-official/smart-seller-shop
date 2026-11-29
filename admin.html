@@ -283,6 +283,7 @@ async function logout(){if(db)await db.auth.signOut();location.reload()}
 let adminAlertAudioContext=null;
 let adminKnownNotificationIds=null;
 let adminSpeechUnlocked=false;
+let pendingAdminSpeechNotifications=[];
 function unlockAdminNotificationSound(){
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -297,6 +298,8 @@ function unlockAdminNotificationSound(){
    window.speechSynthesis.speak(warmup);
   }
   adminSpeechUnlocked=true;
+  const pending=pendingAdminSpeechNotifications.splice(0);
+  pending.forEach(announceAdminNotification);
  }catch(e){console.warn("Notification audio unavailable:",e.message)}
 }
 document.addEventListener("pointerdown",unlockAdminNotificationSound);
@@ -325,7 +328,11 @@ async function playAdminNotificationSound(){
 function announceAdminNotification(notification){
  try{
   if(!("speechSynthesis" in window)||!window.SpeechSynthesisUtterance)return;
-  if(!adminSpeechUnlocked){console.warn("Notification voice waiting for a user interaction to unlock audio.");return;}
+  if(!adminSpeechUnlocked){
+   const notificationKey=String(notification.id||notification.source_table+":"+notification.source_id||"");
+   if(!pendingAdminSpeechNotifications.some(n=>String(n.id||n.source_table+":"+n.source_id||"")===notificationKey))pendingAdminSpeechNotifications.push(notification);
+   return;
+  }
   window.speechSynthesis.resume();
   const source=String(notification.source_table||"");
   const pageNames={
