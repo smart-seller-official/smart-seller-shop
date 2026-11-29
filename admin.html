@@ -351,14 +351,16 @@ function announceAdminNotification(notification){
    "auth.users":"Customers",
    customer_first_login:"Customers"
   };
-  const page=pageNames[source];
-  if(!page)return;
+  const page=pageNames[source]||"Notifications";
   const name=notification.customer_id?customerName(notification.customer_id):"A customer";
+  const detail=String(notification.title||notification.message||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,140);
   const sentence=source==="orders"
-   ? "New notification from "+name+". Customer picked up an order. Open Orders page."
+   ? "New notification from "+name+". Customer order update. Open Orders page."
    : source==="support_chat_messages"||source==="support_messages"
     ? "New message from "+name+". Open Customer Service page."
-    : "New notification from "+name+". Open "+page+" page.";
+    : detail
+     ? "New "+page+" notification from "+name+". "+detail
+     : "New notification from "+name+". Open "+page+" page.";
   const utterance=new SpeechSynthesisUtterance(sentence);
   utterance.lang="en-US";
   utterance.rate=0.94;
