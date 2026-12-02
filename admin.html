@@ -1592,6 +1592,8 @@ async function supportPage(version=pageVersion){
  if(r.error)throw r.error;
  if(!pageIs("support_messages",version))return;
  supportMessages=r.data||[];
+ supportLastMessageTimestamp=supportMessages.reduce((latest,m)=>m.created_at&&m.created_at>latest?m.created_at:latest,"");
+ supportImageUrlCache=new Map();
  supportLastSignature=JSON.stringify(supportMessages);
  try{activeSupportCustomerId=sessionStorage.getItem("smartSellerActiveSupportCustomer")||null;}catch(e){activeSupportCustomerId=null;}
  putContent(`<h2>Customer Service Chat</h2>
@@ -1684,8 +1686,9 @@ function closeAdminSupportChat(){document.body.classList.remove("admin-chat-open
 async function supportMessageHtml(m){
  const role=String(m.sender_role||m.sender||"customer").toLowerCase(),admin=role==="admin";let imageHtml="";
  if(m.image_path){
-  let url=supportImageUrlCache.get(String(m.image_path));
-  if(!url){const signed=await db.storage.from("support-chat-images").createSignedUrl(m.image_path,3600);if(signed.error)throw signed.error;url=signed.data.signedUrl;supportImageUrlCache.set(String(m.image_path),url);}
+  const cached=supportImageUrlCache.get(String(m.image_path));
+  let url=cached&&cached.expiresAt>Date.now()?cached.url:"";
+  if(!url){const signed=await db.storage.from("support-chat-images").createSignedUrl(m.image_path,3600);if(signed.error)throw signed.error;url=signed.data.signedUrl;supportImageUrlCache.set(String(m.image_path),{url,expiresAt:Date.now()+55*60*1000});}
   const safeUrl=esc(url);imageHtml='<a href="'+safeUrl+'" target="_blank" rel="noopener"><img style="display:block;max-width:230px;max-height:230px;width:auto;height:auto;object-fit:contain;border-radius:10px;margin-top:7px" src="'+safeUrl+'" alt="Customer Service attachment"></a>';
  }
  const ticks=admin?'<small class="chat-read-ticks" title="'+(m.read_at?"Seen by customer":"Sent")+'" style="color:'+(m.read_at?"#1685e8":"#94a3b8")+'">✓✓</small>':"";
