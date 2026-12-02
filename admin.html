@@ -369,8 +369,12 @@ function announceAdminNotification(notification){
   window.speechSynthesis.speak(utterance);
  }catch(e){console.warn("Notification voice unavailable:",e.message)}
 }
-async function refreshAdminBadges(){
+let lastAdminBadgeRefreshAt=0;
+async function refreshAdminBadges(force=false){
  if(!db)return;
+ const now=Date.now();
+ if(!force&&now-lastAdminBadgeRefreshAt<15000)return;
+ lastAdminBadgeRefreshAt=now;
  try{
   const notificationSources=["withdrawals","kyc_submissions","support_chat_messages","support_messages","orders","customer_products","product_requests","payment_submissions","wallet_transactions","profiles","customers","users","auth.users","customer_first_login"];
   const results=await Promise.all([
@@ -681,44 +685,28 @@ async function go(page,btn){
 async function dashboard(version){
  const tables=[["profiles","Customers","customers"],["products","Products","products"],["orders","Orders","orders"],["withdrawals","Withdrawals","withdrawals"],["kyc_submissions","KYC Requests","kyc_submissions"],["support_chat_messages","Messages","support_messages"]];
  let html="<div class='dashboard-page'><section class='admin-welcome'><div class='admin-welcome-kicker'>SMART SELLER OFFICIAL</div><h1>Welcome, Dear Smart Seller</h1><h1>Admin Jacki</h1></section><div class='cards'>";
- for(const [table,name,page] of tables){
-  let displayCount=0,error=false;
-  if(table==="profiles"){
-   await loadCustomers();
-   displayCount=customers.length;
-  }else if(table==="orders"){
-   const r=await db.from("orders").select("customer_id,status").limit(5000);
-   if(r.error)error=true;
-   else displayCount=new Set((r.data||[]).filter(o=>["pending","pickup","picked","picked_up","picked up","processing","shipping"].includes(String(o.status||"").trim().toLowerCase())).map(o=>String(o.customer_id||"")).filter(Boolean)).size;
-  }else if(table==="support_chat_messages"){
-   const r=await db.from(table).select("sender_role,sender,read_at").limit(2000);
-   if(r.error)error=true;
-   else displayCount=(r.data||[]).filter(m=>String(m.sender_role||m.sender||"").toLowerCase()==="customer"&&!m.read_at).length;
-  }else if(table==="kyc_submissions"||table==="withdrawals"){
-   const r=await db.from(table).select("status").limit(2000);
-   if(r.error)error=true;
-   else displayCount=(r.data||[]).filter(x=>String(x.status||"").trim().toLowerCase()==="pending").length;
-  }else{
-   const r=await db.from(table).select("*",{count:"exact",head:true});
-   if(r.error)error=true;else displayCount=r.count??0;
-  }
+ const results=await Promise.all([
+  loadCustomers(),
+  db.from("products").select("*",{count:"exact",head:true}),
+  db.from("orders").select("customer_id,status").limit(5000),
+  db.from("withdrawals").select("status").limit(2000),
+  db.from("kyc_submissions").select("status").limit(2000),
+  db.from("support_chat_messages").select("sender_role,sender,read_at").limit(2000),
+  db.from("premium_purchases").select("customer_id").in("status",["pending","approved"]).limit(5000)
+ ]);
+ if(!pageIs("dashboard",version))return;
+ const [,productResult,orderResult,withdrawalResult,kycResult,messageResult,premium]=results;
+ const counts=[customers.length,productResult.error?"Error":productResult.count??0,orderResult.error?"Error":new Set((orderResult.data||[]).filter(o=>["pending","pickup","picked","picked_up","picked up","processing","shipping"].includes(String(o.status||"").trim().toLowerCase())).map(o=>String(o.customer_id||"")).filter(Boolean)).size,withdrawalResult.error?"Error":(withdrawalResult.data||[]).filter(x=>String(x.status||"").trim().toLowerCase()==="pending").length,kycResult.error?"Error":(kycResult.data||[]).filter(x=>String(x.status||"").trim().toLowerCase()==="pending").length,messageResult.error?"Error":(messageResult.data||[]).filter(m=>String(m.sender_role||m.sender||"").toLowerCase()==="customer"&&!m.read_at).length];
+ for(let i=0;i<tables.length;i++){
   if(!pageIs("dashboard",version))return;
-  const action=table==="orders"?"openDashboardOrders()":"go('"+page+"')";
-  html+='<div class="stat dashboard-stat" role="button" tabindex="0" onclick="'+action+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();'+action+'}">'+name+'<strong>'+(error?"Error":displayCount)+'</strong><span class="stat-hint">Click to open</span></div>';
+  const [table,name,page]=tables[i],action=table==="orders"?"openDashboardOrders()":"go('"+page+"')";
+  html+='<div class="stat dashboard-stat" role="button" tabindex="0" onclick="'+action+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();'+action+'}">'+name+'<strong>'+counts[i]+'</strong><span class="stat-hint">Click to open</span></div>';
  }
- const premium=await db.from("premium_purchases").select("customer_id").in("status",["pending","approved"]).limit(5000);
- if(!pageIs("dashboard",version))return;
- await loadCustomers();
- if(!pageIs("dashboard",version))return;
- const activeCustomerIds=new Set(customers.map(c=>String(c.id)));
- const visiblePremiumRows=(premium.data||[]).filter(p=>activeCustomerIds.has(String(p.customer_id||"")));
- const premiumCount=premium.error?"Error":new Set(visiblePremiumRows.map(p=>String(p.customer_id||"")).filter(Boolean)).size;
- const premiumAction="openPremiumCustomers()";
+ const activeCustomerIds=new Set(customers.map(c=>String(c.id))),visiblePremiumRows=(premium.data||[]).filter(p=>activeCustomerIds.has(String(p.customer_id||"")));
+ const premiumCount=premium.error?"Error":new Set(visiblePremiumRows.map(p=>String(p.customer_id||"")).filter(Boolean)).size,premiumAction="openPremiumCustomers()";
  html+='<div class="stat dashboard-stat" role="button" tabindex="0" onclick="'+premiumAction+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();'+premiumAction+'}">Premium Customers<strong>'+premiumCount+'</strong><span class="stat-hint">Click to open</span></div>';
- html+="</div>";
- putContent(html+"</div>","dashboard",version);
+ putContent(html+"</div></div>","dashboard",version);
 }
-
 async function openPremiumCustomers(){
  try{
   const r=await db.from("premium_purchases").select("customer_id,package_name,package_price,status,created_at").in("status",["pending","approved"]).order("created_at",{ascending:false}).limit(5000);
@@ -1578,6 +1566,8 @@ let supportRefreshTimer = null;
 let supportRefreshing = false;
 let sendingReplyIds = new Set();
 let supportLastSignature = "";
+let supportLastMessageTimestamp = "";
+let supportImageUrlCache = new Map();
 let supportCustomers = [];
 let supportApprovedCustomerIds = new Set();
 
@@ -1614,7 +1604,7 @@ async function supportPage(version=pageVersion){
   const savedCustomerId=activeSupportCustomerId;
   openSupportChat(savedCustomerId,true);
  }
- if(!supportRefreshTimer) supportRefreshTimer=setInterval(()=>{if(current==="support_messages")refreshSupportMessages();},5000);
+ if(!supportRefreshTimer) supportRefreshTimer=setInterval(()=>{if(current==="support_messages"&&!document.hidden)refreshSupportMessages();},10000);
  refreshAdminBadges();
 }
 function makeSupportGroups(){
@@ -1655,19 +1645,59 @@ async function refreshSupportMessages(force=false){
  if(current!=="support_messages"||supportRefreshing)return;
  supportRefreshing=true;
  try{
-  await loadCustomers();
-  supportCustomers=customers.map(c=>({id:c.id,full_name:c.full_name,email:c.email}));
-  const r=await db.from("support_chat_messages").select("*").order("created_at",{ascending:true}).limit(1000);
-  if(r.error)throw r.error;
-  const next=r.data||[],signature=JSON.stringify(next);
-  if(force||signature!==supportLastSignature){
-   supportMessages=next;supportLastSignature=signature;makeSupportGroups();
-   if(activeSupportCustomerId)openSupportChat(activeSupportCustomerId,true);else renderSupportCustomers();
+  let query=db.from("support_chat_messages").select("*").order("created_at",{ascending:true}).limit(1000);
+  if(!force&&supportLastMessageTimestamp)query=query.gte("created_at",supportLastMessageTimestamp);
+  const r=await query;if(r.error)throw r.error;
+  const fetched=r.data||[];
+  if(force||!supportLastMessageTimestamp){
+   supportMessages=fetched;supportImageUrlCache=new Map();
+   supportLastMessageTimestamp=supportMessages.reduce((latest,m)=>m.created_at&&m.created_at>latest?m.created_at:latest,"");
+   supportLastSignature=JSON.stringify(supportMessages);makeSupportGroups();
+   if(activeSupportCustomerId)await openSupportChat(activeSupportCustomerId,true);else renderSupportCustomers();
+  }else{
+   const knownIds=new Set(supportMessages.map(m=>String(m.id)));
+   const added=fetched.filter(m=>!knownIds.has(String(m.id)));
+   if(added.length){
+    supportMessages.push(...added);supportMessages.sort((a,b)=>(Date.parse(a.created_at)||0)-(Date.parse(b.created_at)||0));
+    supportLastMessageTimestamp=supportMessages.reduce((latest,m)=>m.created_at&&m.created_at>latest?m.created_at:latest,"");
+    supportLastSignature=JSON.stringify(supportMessages);makeSupportGroups();
+    if(activeSupportCustomerId){
+     const activeAdded=added.filter(m=>String(m.customer_id)===String(activeSupportCustomerId));
+     if(activeAdded.length)await appendSupportChatMessages(activeAdded);
+     const unreadIds=activeAdded.filter(m=>String(m.sender_role||m.sender||"").toLowerCase()==="customer"&&!m.read_at).map(m=>m.id).filter(Boolean);
+     if(unreadIds.length){
+      const readTime=new Date().toISOString();
+      const marked=await db.from("support_chat_messages").update({read_at:readTime}).in("id",unreadIds).select("id,read_at");
+      if(marked.error)throw marked.error;
+      const readIds=new Set((marked.data||[]).map(m=>String(m.id)));
+      supportMessages=supportMessages.map(m=>readIds.has(String(m.id))?{...m,read_at:readTime}:m);
+      supportLastSignature=JSON.stringify(supportMessages);makeSupportGroups();
+     }
+    }
+    renderSupportCustomers();
+   }
   }
  }catch(e){console.error("Customer Service refresh:",e.message);}
- finally{supportRefreshing=false;refreshAdminBadges();}
+ finally{supportRefreshing=false;}
 }
 function closeAdminSupportChat(){document.body.classList.remove("admin-chat-open");activeSupportCustomerId=null;try{sessionStorage.removeItem("smartSellerActiveSupportCustomer");}catch(e){}supportPage();}
+async function supportMessageHtml(m){
+ const role=String(m.sender_role||m.sender||"customer").toLowerCase(),admin=role==="admin";let imageHtml="";
+ if(m.image_path){
+  let url=supportImageUrlCache.get(String(m.image_path));
+  if(!url){const signed=await db.storage.from("support-chat-images").createSignedUrl(m.image_path,3600);if(signed.error)throw signed.error;url=signed.data.signedUrl;supportImageUrlCache.set(String(m.image_path),url);}
+  const safeUrl=esc(url);imageHtml='<a href="'+safeUrl+'" target="_blank" rel="noopener"><img style="display:block;max-width:230px;max-height:230px;width:auto;height:auto;object-fit:contain;border-radius:10px;margin-top:7px" src="'+safeUrl+'" alt="Customer Service attachment"></a>';
+ }
+ const ticks=admin?'<small class="chat-read-ticks" title="'+(m.read_at?"Seen by customer":"Sent")+'" style="color:'+(m.read_at?"#1685e8":"#94a3b8")+'">✓✓</small>':"";
+ const editButton=admin?'<button type="button" class="chat-edit-button" onclick="editAdminSupportMessage(\''+esc(m.id)+'\')">Edit</button>':"";
+ return '<div class="'+(admin?"chat-message":"chat-reply")+'">'+(m.message?'<p>'+esc(m.message)+'</p>':"")+imageHtml+'<div class="chat-message-footer"><small class="chat-time">'+(m.created_at?new Date(m.created_at).toLocaleString():"")+'</small>'+ticks+editButton+'</div></div>';
+}
+async function appendSupportChatMessages(messages){
+ const box=document.getElementById("supportChatMessages");if(!box||!messages.length)return;
+ const wasAtBottom=box.scrollHeight-box.scrollTop-box.clientHeight<100,previousScrollTop=box.scrollTop;
+ const html=await Promise.all(messages.map(supportMessageHtml));if(!box.isConnected)return;
+ box.insertAdjacentHTML("beforeend",html.join(""));if(wasAtBottom)box.scrollTop=box.scrollHeight;else box.scrollTop=previousScrollTop;
+}
 async function openSupportChat(customerId,preserveDraft=false){
  const previousBox=document.getElementById("supportChatMessages");
  const previousScrollTop=previousBox?.scrollTop||0;
@@ -1687,15 +1717,9 @@ async function openSupportChat(customerId,preserveDraft=false){
  if(replyForm)replyForm.addEventListener("submit",event=>{event.preventDefault();sendReply();});
  const box=document.getElementById("supportChatMessages");
  if(!box)return;
- const renderedMessages=await Promise.all(messages.map(async m=>{
-   const role=String(m.sender_role||m.sender||"customer").toLowerCase();const admin=role==="admin";let imageHtml="";
-   if(m.image_path){const signed=await db.storage.from("support-chat-images").createSignedUrl(m.image_path,3600);if(signed.error)throw signed.error;const url=esc(signed.data.signedUrl);imageHtml=`<a href="${url}" target="_blank" rel="noopener"><img style="display:block;max-width:230px;max-height:230px;width:auto;height:auto;object-fit:contain;border-radius:10px;margin-top:7px" src="${url}" alt="Customer Service attachment"></a>`;}
-   const ticks=admin?`<small class="chat-read-ticks" title="${m.read_at?"Seen by customer":"Sent"}" style="color:${m.read_at?"#1685e8":"#94a3b8"}">✓✓</small>`:"";
-   const editButton=admin?`<button type="button" class="chat-edit-button" onclick="editAdminSupportMessage('${esc(m.id)}')">Edit</button>`:"";
-   return `<div class="${admin?"chat-message":"chat-reply"}">${m.message?`<p>${esc(m.message)}</p>`:""}${imageHtml}<div class="chat-message-footer"><small class="chat-time">${m.created_at?new Date(m.created_at).toLocaleString():""}</small>${ticks}${editButton}</div></div>`;
-  }));
-  box.innerHTML=renderedMessages.join("")||"No messages.";
- const restoreChatScroll=()=>{
+ const renderedMessages=await Promise.all(messages.map(supportMessageHtml));
+   box.innerHTML=renderedMessages.join("")||"No messages.";
+  const restoreChatScroll=()=>{
   if(!box.isConnected)return;
   box.scrollTop=preserveDraft?(wasAtBottom?box.scrollHeight:previousScrollTop):box.scrollHeight;
  };
@@ -1762,10 +1786,11 @@ async function sendReply(){
    const r=await db.from("support_chat_messages").insert({customer_id:customerId,sender:"admin",sender_role:"admin",message:message||"",image_path:imagePath});if(r.error)throw r.error;
    const imageInput=document.getElementById("adminSupportImage");if(imageInput)imageInput.value="";
   note("Admin message successfully send ho gaya.");
-  const refreshed=await db.from("support_chat_messages").select("*").order("created_at",{ascending:true}).limit(1000);
+  const refreshed=await db.from("support_chat_messages").select("*").eq("customer_id",customerId).gte("created_at",supportLastMessageTimestamp||"1970-01-01T00:00:00Z").order("created_at",{ascending:true}).limit(100);
   if(refreshed.error)throw refreshed.error;
-  supportMessages=refreshed.data||[];supportLastSignature=JSON.stringify(supportMessages);makeSupportGroups();
-  if(current==="support_messages"&&activeSupportCustomerId===customerId)openSupportChat(customerId,false);
+  const knownIds=new Set(supportMessages.map(m=>String(m.id)));
+  const added=(refreshed.data||[]).filter(m=>!knownIds.has(String(m.id)));
+  if(added.length){supportMessages.push(...added);supportMessages.sort((a,b)=>(Date.parse(a.created_at)||0)-(Date.parse(b.created_at)||0));supportLastMessageTimestamp=supportMessages.reduce((latest,m)=>m.created_at&&m.created_at>latest?m.created_at:latest,"");supportLastSignature=JSON.stringify(supportMessages);makeSupportGroups();if(current==="support_messages"&&activeSupportCustomerId===customerId)await appendSupportChatMessages(added);}
  }catch(e){note("Message error: "+e.message,true);if(btn){btn.disabled=false;btn.textContent="Send ➤";}}
  finally{sendingReplyIds.delete(customerId);}
 }
