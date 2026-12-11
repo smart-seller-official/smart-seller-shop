@@ -266,7 +266,7 @@ function putContent(html,page=current,version=pageVersion){
 }
 
 async function login(){
- if(!db)return;
+ if(!db){document.getElementById("loginError").textContent="Supabase connect nahi hua. Page refresh karein; agar masla rahe to browser internet/CDN connection check karein.";return;}
  const b=document.getElementById("loginButton");b.disabled=true;
  document.getElementById("loginError").textContent="";
  try{
