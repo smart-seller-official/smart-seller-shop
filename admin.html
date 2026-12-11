@@ -774,10 +774,10 @@ async function productPage(version=pageVersion){
  putContent(`
  <h2>Products</h2>
  <div class="panel" id="bulkProductPanel">
-  <h3>Bulk Add Products (3 Pictures Each)</h3>
-  <p class="muted">Yahan 10 naye products bhar kar har product ki exactly 3 pictures select karein. Har picture 1.2 MB tak ho. Upload admin login ke zariye secure function par hoga. Existing products edit/delete nahi honge.</p>
+  <h3>Add One Product (3 Pictures)</h3>
+  <p class="muted">Ek waqt mein sirf ek naya product add karein. Har product ki exactly 3 pictures select karein. Har picture 1.2 MB tak ho. Upload admin login ke zariye secure function par hoga. Existing products edit/delete nahi honge.</p>
   <div id="bulkProductRows"></div>
-  <button class="green" id="bulkUploadButton" onclick="uploadBulkProducts()">Upload New Products</button>
+  <button class="green" id="bulkUploadButton" onclick="uploadBulkProducts()">Add Product</button>
   <button class="gray" onclick="resetBulkProducts()">Clear Form</button>
   <div id="bulkUploadStatus" aria-live="polite" style="margin-top:10px"></div>
  </div>
@@ -812,16 +812,16 @@ async function productPage(version=pageVersion){
 function renderBulkProductForm(){
  const host=document.getElementById("bulkProductRows");if(!host)return;
  const cats=["Sports & Fitness","Electronics","Home & Kitchen","Outdoor & Camping","Pet Supplies","Office & Furniture","Fashion & Accessories","Other"];
- host.innerHTML=Array.from({length:10},(_,i)=>`
+ host.innerHTML=`
   <div class="panel" style="border:1px solid #e1e6ef;margin:10px 0;padding:12px">
-   <h4 style="margin:0 0 8px">New Product ${i+1}</h4>
-   <label>Product Name</label><input id="bulkName${i}" placeholder="Unique product name">
-   <label>Price (USD $100–$500, unique)</label><input id="bulkPrice${i}" type="number" min="100" max="500" step="1" placeholder="e.g. 137">
-   <label>Category</label><select id="bulkCategory${i}"><option value="">Select category</option>${cats.map(c=>`<option>${c}</option>`).join("")}</select>
-   <label>Description</label><textarea id="bulkDescription${i}" rows="2" placeholder="Product details"></textarea>
-   <label>Exactly 3 product pictures</label><input id="bulkImages${i}" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+   <h4 style="margin:0 0 8px">New Product</h4>
+   <label>Product Name</label><input id="bulkName0" placeholder="Unique product name">
+   <label>Price (USD $100–$500, unique)</label><input id="bulkPrice0" type="number" min="100" max="500" step="1" placeholder="e.g. 137">
+   <label>Category</label><select id="bulkCategory0"><option value="">Select category</option>${cats.map(c=>`<option>${c}</option>`).join("")}</select>
+   <label>Description</label><textarea id="bulkDescription0" rows="2" placeholder="Product details"></textarea>
+   <label>Exactly 3 product pictures</label><input id="bulkImages0" type="file" accept="image/jpeg,image/png,image/webp" multiple>
    <small class="muted">JPG, PNG ya WebP. Har tasveer 1.2 MB se kam.</small>
-  </div>`).join("");
+  </div>`;
 }
 function resetBulkProducts(){
  renderBulkProductForm();
@@ -839,50 +839,39 @@ async function uploadBulkProducts(){
  const button=document.getElementById("bulkUploadButton");
  const status=document.getElementById("bulkUploadStatus");
  if(!button||!status)return;
- button.disabled=true;status.className="muted";status.textContent="Products aur pictures validate ho rahi hain...";
+ button.disabled=true;status.className="muted";status.textContent="Product aur pictures validate ho rahi hain...";
  try{
-  const chosen=[];
-  const names=new Set(),prices=new Set();
-  for(let i=0;i<10;i++){
-   const name=document.getElementById("bulkName"+i)?.value.trim()||"";
-   const priceText=document.getElementById("bulkPrice"+i)?.value||"";
-   const category=document.getElementById("bulkCategory"+i)?.value||"";
-   const description=document.getElementById("bulkDescription"+i)?.value.trim()||"";
-   const files=Array.from(document.getElementById("bulkImages"+i)?.files||[]);
-   if(!name&&!priceText&&!category&&!description&&!files.length)continue;
-   const price=Number(priceText);
-   if(!name||!priceText||!Number.isInteger(price)||price<100||price>500||!category||!description||files.length!==3)
-    throw new Error("Product "+(i+1)+": naam, $100–$500 unique price, category, description aur exactly 3 pictures zaroori hain.");
-   const nk=name.toLocaleLowerCase();
-   if(names.has(nk)||prices.has(price))throw new Error("Form mein duplicate product name ya price hai: "+name);
-   if(products.some(p=>String(p.name||"").trim().toLocaleLowerCase()===nk))throw new Error("Yeh product pehle se maujood hai: "+name);
-   if(products.some(p=>Number(p.price)===price))throw new Error("Yeh price pehle se use ho rahi hai: $"+price);
-   names.add(nk);prices.add(price);
-   for(const file of files){
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>1.2*1024*1024)
-     throw new Error(name+": har picture JPG/PNG/WebP aur 1.2 MB se chhoti honi chahiye.");
-   }
-   chosen.push({name,price,category,description,files});
+  const name=document.getElementById("bulkName0")?.value.trim()||"";
+  const priceText=document.getElementById("bulkPrice0")?.value||"";
+  const category=document.getElementById("bulkCategory0")?.value||"";
+  const description=document.getElementById("bulkDescription0")?.value.trim()||"";
+  const files=Array.from(document.getElementById("bulkImages0")?.files||[]);
+  const price=Number(priceText);
+  if(!name||!priceText||!Number.isInteger(price)||price<100||price>500||!category||!description||files.length!==3)
+   throw new Error("Naam, $100–$500 unique price, category, description aur exactly 3 pictures zaroori hain.");
+  const nk=name.toLocaleLowerCase();
+  if(products.some(p=>String(p.name||"").trim().toLocaleLowerCase()===nk))throw new Error("Yeh product pehle se maujood hai: "+name);
+  if(products.some(p=>Number(p.price)===price))throw new Error("Yeh price pehle se use ho rahi hai: $"+price);
+  for(const file of files){
+   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>1.2*1024*1024)
+    throw new Error("Har picture JPG/PNG/WebP aur 1.2 MB se chhoti honi chahiye.");
   }
-  if(chosen.length!==10)throw new Error("Exactly 10 naye products complete karein. Abhi "+chosen.length+" complete hain.");
   const sessionResult=await db.auth.getSession();
   const session=sessionResult.data?.session;
   if(sessionResult.error||!session?.access_token)throw new Error("Admin login session nahi mili. Dobara login karein.");
-  let completed=0;
-  for(const p of chosen){
-   status.textContent="Uploading "+(completed+1)+"/10: "+p.name+" — 3 pictures...";
-   const images=[];
-   for(const file of p.files)images.push(await readBulkImage(file));
-   const result=await db.functions.invoke("upload-product-images",{body:{products:[{name:p.name,price:p.price,category:p.category,description:p.description,images}]}});
-   if(result.error)throw new Error(p.name+": "+(result.error.message||"Upload function error"));
-   if(!result.data?.ok||Number(result.data.inserted)!==1)throw new Error(p.name+": "+(result.data?.error||"Server ne product add confirm nahi kiya."));
-   completed++;
-  }
-  status.className="ok";status.textContent="Kamyaab: "+completed+" products aur "+(completed*3)+" pictures upload ho gayin. Product list refresh ho rahi hai...";
-  await productPage();
-  note("Bulk upload successful: 10 new products, 30 pictures.");
+  status.textContent="Uploading: "+name+" — 3 pictures...";
+  const images=[];
+  for(const file of files)images.push(await readBulkImage(file));
+  const result=await db.functions.invoke("upload-product-images",{body:{products:[{name,price,category,description,images}]}});
+  if(result.error)throw new Error(result.error.message||"Upload function error");
+  if(!result.data?.ok||Number(result.data.inserted)!==1)throw new Error(result.data?.error||"Server ne product add confirm nahi kiya.");
+  await loadProducts();
+  renderProducts();
+  renderBulkProductForm();
+  status.className="ok";status.textContent="Product successfully add ho gaya! Ab agla product add kar sakte hain.";
+  note("New product added successfully.");
  }catch(e){
-  status.className="error";status.textContent="Upload ruk gaya: "+e.message+" Agar kuch products pehle add ho chuke hon to woh safe rahenge; dobara upload se pehle list check karein.";
+  status.className="error";status.textContent="Upload ruk gaya: "+e.message;
  }finally{
   const b=document.getElementById("bulkUploadButton");if(b)b.disabled=false;
  }
