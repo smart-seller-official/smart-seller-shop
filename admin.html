@@ -800,7 +800,13 @@ async function productPage(version=pageVersion){
  </div>`,"products",version);
  renderProducts();
 }
-duct('${esc(p.id)}')">Edit</button><button class="red" onclick="deleteProduct('${esc(p.id)}')">Delete</button></td></tr>`}).join("")+"</table></div>";
+function renderProducts(){
+ const count=document.getElementById("productTotalCount");
+ if(count)count.textContent=String(totalProductCount);
+ const target=document.getElementById("productList");if(!target||!target.isConnected)return;
+ target.innerHTML="<div class='tablewrap'><table><tr><th>Pictures</th><th>Name</th><th>Price</th><th>Category</th><th>Actions</th></tr>"+
+ products.map(p=>{const pics=productImages(p);return `<tr><td>${pics.length?pics.map(src=>`<img class="product" style="margin:2px" src="${esc(src)}">`).join(""):"-"}</td><td>${esc(p.name)}</td><td>${esc(p.price)}</td><td>${esc(p.category)}</td><td><button onclick="editProduct('${esc(p.id)}')">Edit</button><button class="red" onclick="deleteProduct('${esc(p.id)}')">Delete</button></td></tr>`}).join("")+"</table></div>";
+}
 }
 async function addProduct(){
  const name=val("pname"),price=Number(val("pprice")),files=Array.from(document.getElementById("pimagefile")?.files||[]);
