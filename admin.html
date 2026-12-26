@@ -1594,16 +1594,21 @@ function supportCustomerEmail(id){
 }
 
 async function supportPage(version=pageVersion){
- await loadCustomers();
+ const [profilesResult,adminsResult,userResult,approvedResult,messagesResult]=await Promise.all([
+  db.from("profiles").select("id,full_name,email").limit(1000),
+  db.from("admin_users").select("user_id"),
+  db.auth.getUser(),
+  db.from("kyc_submissions").select("customer_id").ilike("status","approved").limit(1000),
+  db.from("support_chat_messages").select("*").order("created_at",{ascending:false}).limit(1000)
+ ]);
+ for(const result of [profilesResult,adminsResult,approvedResult,messagesResult])if(result.error)throw result.error;
+ if(userResult.error)throw userResult.error;
  if(!pageIs("support_messages",version))return;
- supportCustomers=customers.map(c=>({id:c.id,full_name:c.full_name,email:c.email}));
- const approvedResult=await db.from("kyc_submissions").select("customer_id").ilike("status","approved").limit(1000);
- if(approvedResult.error)throw approvedResult.error;
+ const adminIds=new Set((adminsResult.data||[]).map(a=>String(a.user_id)));
+ if(userResult.data?.user)adminIds.add(String(userResult.data.user.id));
+ supportCustomers=(profilesResult.data||[]).filter(c=>!adminIds.has(String(c.id)));
  supportApprovedCustomerIds=new Set((approvedResult.data||[]).map(x=>String(x.customer_id||"").trim()).filter(Boolean));
- const r=await db.from("support_chat_messages").select("*").order("created_at",{ascending:true}).limit(1000);
- if(r.error)throw r.error;
- if(!pageIs("support_messages",version))return;
- supportMessages=r.data||[];
+ supportMessages=(messagesResult.data||[]).sort((a,b)=>(Date.parse(a.created_at)||0)-(Date.parse(b.created_at)||0));
  supportLastMessageTimestamp=supportMessages.reduce((latest,m)=>m.created_at&&m.created_at>latest?m.created_at:latest,"");
  supportImageUrlCache=new Map();
  supportLastSignature=JSON.stringify(supportMessages);
@@ -1659,10 +1664,10 @@ async function refreshSupportMessages(force=false){
  if(current!=="support_messages"||supportRefreshing)return;
  supportRefreshing=true;
  try{
-  let query=db.from("support_chat_messages").select("*").order("created_at",{ascending:true}).limit(1000);
+  let query=db.from("support_chat_messages").select("*").order("created_at",{ascending:false}).limit(1000);
   if(!force&&supportLastMessageTimestamp)query=query.gte("created_at",supportLastMessageTimestamp);
   const r=await query;if(r.error)throw r.error;
-  const fetched=r.data||[];
+  const fetched=(r.data||[]).sort((a,b)=>(Date.parse(a.created_at)||0)-(Date.parse(b.created_at)||0));
   if(force||!supportLastMessageTimestamp){
    supportMessages=fetched;supportImageUrlCache=new Map();
    supportLastMessageTimestamp=supportMessages.reduce((latest,m)=>m.created_at&&m.created_at>latest?m.created_at:latest,"");
