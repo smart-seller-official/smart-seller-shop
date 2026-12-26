@@ -1140,9 +1140,13 @@ async function loadOrders(){
  if(!pageIs("orders",version))return;
  let statusHistoryRows=[];
  if(allRows.length){
-  const hr=await db.from("order_status_history").select("order_id,status,changed_at,is_backfill").in("order_id",allRows.map(x=>x.id)).order("changed_at",{ascending:true});
-  if(hr.error){if(pageIs("orders",version))note("Order status history load error: "+hr.error.message,true);return}
-  statusHistoryRows=hr.data||[];
+  const historyOrderIds=allRows.map(x=>x.id);
+  for(let from=0;pageIs("orders",version);from+=1000){
+   const hr=await db.from("order_status_history").select("order_id,status,changed_at,is_backfill").in("order_id",historyOrderIds).order("changed_at",{ascending:true}).range(from,from+999);
+   if(hr.error){if(pageIs("orders",version))note("Order status history load error: "+hr.error.message,true);return}
+   const batch=hr.data||[];statusHistoryRows.push(...batch);
+   if(batch.length<1000)break;
+  }
  }
  const statusHistoryByOrder={};
  statusHistoryRows.forEach(h=>{(statusHistoryByOrder[String(h.order_id)]??=[]).push(h)});
