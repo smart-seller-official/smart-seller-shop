@@ -1132,12 +1132,6 @@ async function loadOrders(){
  const r=await db.from("orders").select("*").order("created_at",{ascending:false}).limit(300);
  if(r.error){if(pageIs("orders",version))note(r.error.message,true);return}
  const allRows=r.data||[];
- for(const order of allRows){
-  if(!pageIs("orders",version))return;
-  if(String(order.status).toLowerCase()==="completed"){
-   try{await creditCompletedOrder(order.id)}catch(e){console.error("Wallet credit error:",order.id,e.message);if(pageIs("orders",version))note("Wallet credit error: "+e.message,true)}
-  }
- }
  if(!pageIs("orders",version))return;
  const orderIds=allRows.map(x=>x.id);
  if(!pageIs("orders",version))return;await loadCustomers();if(!pageIs("orders",version))return;
