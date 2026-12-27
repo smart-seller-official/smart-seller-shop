@@ -447,14 +447,20 @@ async function check(){
  }catch(e){document.getElementById("loginError").textContent=e.message}
 }
 async function loadCustomers(){
- const r=await db.from("profiles").select("*").limit(1000);
- if(r.error)throw r.error;
+ const profileRows=[];
+ for(let from=0;true;from+=1000){
+  const r=await db.from("profiles").select("*").order("created_at",{ascending:true}).range(from,from+999);
+  if(r.error)throw r.error;
+  const batch=r.data||[];
+  profileRows.push(...batch);
+  if(batch.length<1000)break;
+ }
  const admins=await db.from("admin_users").select("user_id");
  if(admins.error)throw admins.error;
  const adminIds=new Set((admins.data||[]).map(a=>String(a.user_id)));
  const {data:{user:adminUser}}=await db.auth.getUser();
  if(adminUser)adminIds.add(String(adminUser.id));
- customers=(r.data||[]).filter(c=>!adminIds.has(String(c.id)));
+ customers=profileRows.filter(c=>!adminIds.has(String(c.id)));
 }
 let totalProductCount=0;
 async function loadProducts(){
