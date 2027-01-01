@@ -949,6 +949,20 @@ function calculateWalletSummary(transactions,orders){
  return {available:Math.max(0,available),profit:Math.max(0,profit),applied:Math.max(0,applied)};
 }
 function calculateAvailableBalance(transactions){return calculateWalletSummary(transactions,[]).available}
+async function fetchCustomerWalletRows(customerId){
+ if(!customerId)return [];
+ const rows=[],pageSize=500;
+ for(let from=0;;){
+  const result=await db.from("wallet_transactions").select("*").eq("customer_id",customerId).order("created_at",{ascending:false}).order("id",{ascending:false}).range(from,from+pageSize-1);
+  if(result.error)throw result.error;
+  const batch=result.data||[];
+  if(!batch.length)break;
+  rows.push(...batch);
+  if(batch.length<pageSize)break;
+  from+=batch.length;
+ }
+ return rows;
+}
 
 /* ORDERS */
 async function refreshOrderPickupNotifications(){
@@ -1173,12 +1187,10 @@ async function loadOrders(){
   const events=statusHistoryByOrder[String(id)]||[];
   return events.length?'<details><summary>'+events.length+' updates</summary>'+events.map(h=>'<div style="padding:4px 0;border-bottom:1px solid #eee"><b>'+esc(String(h.status||"").toUpperCase())+'</b><br><small>'+esc(h.changed_at?new Date(h.changed_at).toLocaleString():"—")+'</small>'+(h.is_backfill?'<br><small class="muted">Existing record; earlier exact change time unavailable</small>':'')+'</div>').join('')+'</details>':"—";
  };
- const walletResult=await db.from("wallet_transactions").select("customer_id,amount,transaction_type,status,description").limit(5000);
- if(!pageIs("orders",version))return;if(walletResult.error){note("Wallet balance load error: "+walletResult.error.message,true);return}
- const transactionsByCustomer={};(walletResult.data||[]).forEach(x=>{const cid=String(x.customer_id);(transactionsByCustomer[cid]??=[]).push(x)});
- const balanceByCustomer={};let totalCustomerAvailableBalance=0;
- customers.forEach(c=>{const cid=String(c.id),balance=calculateAvailableBalance(transactionsByCustomer[cid]||[]);balanceByCustomer[cid]=balance;totalCustomerAvailableBalance+=balance});
- Object.keys(transactionsByCustomer).forEach(cid=>{if(Object.prototype.hasOwnProperty.call(balanceByCustomer,cid))return;const balance=calculateAvailableBalance(transactionsByCustomer[cid]);balanceByCustomer[cid]=balance;totalCustomerAvailableBalance+=balance});
+ let walletRows=[];
+ try{walletRows=await fetchCustomerWalletRows(selectedCustomer)}catch(e){if(pageIs("orders",version)&&selectedCustomer===String(orderListCustomerFilterId||""))note("Wallet balance load error: "+e.message,true);return}
+ if(!pageIs("orders",version)||selectedCustomer!==String(orderListCustomerFilterId||""))return;
+ const balanceByCustomer={};if(selectedCustomer)balanceByCustomer[selectedCustomer]=calculateAvailableBalance(walletRows);
  const visibleRows=selectedCustomer?allRows.filter(x=>String(x.customer_id)===selectedCustomer):[];
  const completedRows=visibleRows.filter(x=>["completed","complete","delivered"].includes(String(x.status||"").toLowerCase().trim()));
  const recentRows=visibleRows.filter(x=>["completed","complete","delivered","cancelled","canceled"].includes(String(x.status||"").toLowerCase().trim()));
@@ -1244,11 +1256,11 @@ async function walletHistory(){
  const version=pageVersion,cid=val("wcustomer"),summary=document.getElementById("walletSummary"),list=document.getElementById("walletList");
  if(!summary||!list)return;if(!cid){summary.innerHTML="Select customer.";list.innerHTML="";return}
  try{
-  const [wr,or]=await Promise.all([db.from("wallet_transactions").select("*").eq("customer_id",cid).order("created_at",{ascending:false}).limit(500),db.from("orders").select("id,total_amount,product_price,status").eq("customer_id",cid)]);
-  if(!pageIs("wallet_transactions",version))return;if(wr.error)throw wr.error;if(or.error)throw or.error;
-  const wallet=calculateWalletSummary(wr.data||[],or.data||[]);
+  const [walletRows,or]=await Promise.all([fetchCustomerWalletRows(cid),db.from("orders").select("id,total_amount,product_price,status").eq("customer_id",cid)]);
+  if(!pageIs("wallet_transactions",version)||val("wcustomer")!==cid)return;if(or.error)throw or.error;
+  const wallet=calculateWalletSummary(walletRows,or.data||[]);
   summary.innerHTML=`<div class="cards"><div class="stat">Available Balance<strong>$${money(wallet.available)}</strong></div><div class="stat">Total Profit<strong>$${money(wallet.profit)}</strong></div><div class="stat">Applied Balance<strong>$${money(wallet.applied)}</strong></div></div>`;
-  const depositWithdrawalHistory=(wr.data||[]).filter(t=>["deposit","withdrawal"].includes(String(t.transaction_type||"").toLowerCase().trim()));
+  const depositWithdrawalHistory=walletRows.slice(0,500).filter(t=>["deposit","withdrawal"].includes(String(t.transaction_type||"").toLowerCase().trim()));
   list.innerHTML=renderSimple(depositWithdrawalHistory);
  }catch(e){if(pageIs("wallet_transactions",version))note("Wallet load error: "+e.message,true)}
 }
